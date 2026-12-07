@@ -16,7 +16,7 @@ no system-wide installers, no registry changes outside `HKCU`.
 | [`Update-AzureCLI.ps1`](Update-AzureCLI.ps1) | Azure CLI | Latest PyPI `azure-cli`, installed into a bootstrapped portable Python |
 | [`Update-AzureDevCLI.ps1`](Update-AzureDevCLI.ps1) | Azure Developer CLI (`azd`, winget `Microsoft.Azd`) | Latest stable `azure-dev-cli_*` GitHub release (`Azure/azure-dev`), official zip |
 | [`Update-GitHubCLI.ps1`](Update-GitHubCLI.ps1) | GitHub CLI (`gh`) | Latest GitHub release (`cli/cli`) |
-| [`Update-NodeJS.ps1`](Update-NodeJS.ps1) | Node.js | `nodejs.org` dist index (Current or LTS channel) |
+| [`Update-NodeJS.ps1`](Update-NodeJS.ps1) | Node.js | `nodejs.org` dist index, latest LTS release by default (`-Channel Current` for the latest stable release); pre-releases are skipped |
 | [`Update-NotepadPlusPlus.ps1`](Update-NotepadPlusPlus.ps1) | Notepad++ | Latest GitHub release (`notepad-plus-plus/notepad-plus-plus`), portable x64 build |
 | [`Update-PowerShell.ps1`](Update-PowerShell.ps1) | PowerShell 7 (`pwsh`) | Latest GitHub release (`PowerShell/PowerShell`) |
 | [`Update-Python.ps1`](Update-Python.ps1) | Python (full CPython, for development) | Latest GitHub release (`astral-sh/python-build-standalone`) |
@@ -52,7 +52,7 @@ Each script can also be run on its own, e.g.:
 
 ```powershell
 .\Update-VSCode.ps1
-.\Update-NodeJS.ps1 -Channel LTS
+.\Update-NodeJS.ps1 -Channel Current
 ```
 
 One app failing in `Update-AllApps.ps1` doesn't stop the others — a summary
