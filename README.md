@@ -150,7 +150,10 @@ failed or a script was missing.
   the update (or force-closes it with `-Force`) rather than risk corrupting
   a locked binary. The one exception is a VS Code tunnel (`code-tunnel.exe`):
   `Update-VSCode.ps1` always stops it just for the copy and then has the
-  `VSCode-Tunnel-Watchdog` task start it again.
+  `VSCode-Tunnel-Watchdog` task start it again. If that task is disabled, the
+  tunnel stays stopped until someone starts it by hand: no script turns a
+  disabled tunnel task back on, and `Tunnel-Watchdog.ps1 -Register` keeps a
+  disabled task disabled.
 - **Exit codes are honest.** `robocopy` signals *success* with low non-zero
   exit codes (1 = files copied, 2 = extra files in destination), which would
   otherwise linger in `$LASTEXITCODE` and become the script's own exit code —

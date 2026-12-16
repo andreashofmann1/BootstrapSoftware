@@ -182,6 +182,9 @@ if (Test-Path $customScript) {
 #   3. In desktop VS Code: Accounts menu > Turn off Remote Tunnel Access, so only
 #      the watchdog's tunnel hosts the machine's name.
 # To undo: Unregister-ScheduledTask VSCode-Tunnel-Watchdog, VSCode-Tunnel-Restart -Confirm:$false
+# To switch to running the tunnel by hand, disable the tasks instead (Task Scheduler, or
+#   Disable-ScheduledTask for each of VSCode-Tunnel, VSCode-Tunnel-Watchdog, VSCode-Tunnel-Restart).
+#   No script turns a disabled task back on, -Register included; Enable-ScheduledTask does.
 $localScript = Join-Path $PSScriptRoot 'Update-Local.ps1'
 if (Test-Path $localScript) {
     Write-Host ""
@@ -200,9 +203,10 @@ if (-not $failures) {
 }
 
 # Updates are finished: release the watchdog and let it start the tunnel right away
-# rather than on its next scheduled check.
+# rather than on its next scheduled check. A disabled watchdog is left alone.
 Remove-Item -Path $runningMarker -ErrorAction SilentlyContinue
-if (Get-ScheduledTask -TaskName 'VSCode-Tunnel-Watchdog' -ErrorAction SilentlyContinue) {
+$watchdog = Get-ScheduledTask -TaskName 'VSCode-Tunnel-Watchdog' -ErrorAction SilentlyContinue
+if ($watchdog -and $watchdog.Settings.Enabled) {
     Start-ScheduledTask -TaskName 'VSCode-Tunnel-Watchdog'
 }
 

@@ -393,8 +393,12 @@ function Resume-TunnelWatchdog {
     if (-not $RestartTunnel) { return }
     # Restart through the watchdog rather than the VSCode-Tunnel task directly: that task can
     # still count as running after code-tunnel.exe is killed, and the watchdog handles that.
-    if (-not (Get-ScheduledTask -TaskName 'VSCode-Tunnel-Watchdog' -ErrorAction SilentlyContinue)) {
+    # A disabled watchdog is left alone: only a person turns it back on.
+    $watchdog = Get-ScheduledTask -TaskName 'VSCode-Tunnel-Watchdog' -ErrorAction SilentlyContinue
+    if (-not $watchdog) {
         Write-Info "No VSCode-Tunnel-Watchdog task here to restart the tunnel; start it again with: code tunnel"
+    } elseif (-not $watchdog.Settings.Enabled) {
+        Write-Info "The VSCode-Tunnel-Watchdog task is disabled, so the tunnel stays stopped; start it again with: code tunnel"
     } elseif ($Taken) {
         Start-ScheduledTask -TaskName 'VSCode-Tunnel-Watchdog'
         Write-Info "Restarting the VS Code tunnel via the VSCode-Tunnel-Watchdog task."

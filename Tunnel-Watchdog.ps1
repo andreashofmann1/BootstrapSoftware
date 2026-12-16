@@ -21,6 +21,12 @@
       VSCode-Tunnel           - hosts the tunnel itself, at logon, no time limit
       VSCode-Tunnel-Watchdog  - at logon, then every 2 minutes
       VSCode-Tunnel-Restart   - daily at 4 AM with -Restart
+    A task that is already registered but disabled stays disabled: re-registering
+    never turns one back on. Only a person does that, with Enable-ScheduledTask
+    or in Task Scheduler.
+
+    While VSCode-Tunnel is disabled, the watchdog leaves the tunnel alone (it can't
+    start the disabled task), so the tunnel is then run by hand: code tunnel
 
 .PARAMETER RunTunnel
     Internal: the action VSCode-Tunnel runs. Hosts code-tunnel.exe until it exits.
@@ -90,9 +96,20 @@ if ($Register) {
     # a console window before -WindowStyle Hidden gets to hide it, so every run flashed a terminal.
     $hostExe  = Join-Path $env:SystemRoot 'System32\conhost.exe'
     $taskArgs = "--headless `"$pwshExe`" -NoProfile -File `"$PSCommandPath`""
-    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
-        -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
     $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive
+
+    # Register-ScheduledTask -Force replaces a task with an enabled one, and Update-Local.ps1 re-registers
+    # on every run. Carry a disabled task's state over, so that only a person turns it back on.
+    $disabled = @($allTasks | Where-Object {
+        $t = Get-ScheduledTask -TaskName $_ -ErrorAction SilentlyContinue
+        $t -and -not $t.Settings.Enabled
+    })
+    function New-TaskSettings([string]$Name, [TimeSpan]$TimeLimit) {
+        $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+            -MultipleInstances IgnoreNew -ExecutionTimeLimit $TimeLimit
+        $s.Enabled = $disabled -notcontains $Name
+        $s
+    }
 
     $atLogon  = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
     $atLogon.Delay = 'PT1M'   # let Update-AllApps write its marker first (the check below then waits for it)
@@ -100,25 +117,27 @@ if ($Register) {
     # The tunnel gets its own task so it isn't a descendant of a watchdog run: Task Scheduler
     # kills a task's whole process tree when the run ends, so a tunnel started directly from the
     # watchdog was killed at that task's 10 minute ExecutionTimeLimit. PT0S here means no limit.
-    $tunnelSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
-        -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Seconds 0)
     Register-ScheduledTask -TaskName $tunnelTask -Force `
         -Action (New-ScheduledTaskAction -Execute $hostExe -Argument "$taskArgs -RunTunnel") `
-        -Trigger $atLogon -Settings $tunnelSettings -Principal $principal `
+        -Trigger $atLogon -Settings (New-TaskSettings $tunnelTask (New-TimeSpan -Seconds 0)) -Principal $principal `
         -Description 'Host the VS Code tunnel' | Out-Null
 
     $every2   = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 2)
     Register-ScheduledTask -TaskName 'VSCode-Tunnel-Watchdog' -Force `
         -Action (New-ScheduledTaskAction -Execute $hostExe -Argument $taskArgs) `
-        -Trigger $atLogon, $every2 -Settings $settings -Principal $principal `
-        -Description 'Restart the VS Code tunnel if it is not connected to the relay' | Out-Null
+        -Trigger $atLogon, $every2 -Settings (New-TaskSettings 'VSCode-Tunnel-Watchdog' (New-TimeSpan -Minutes 10)) `
+        -Principal $principal -Description 'Restart the VS Code tunnel if it is not connected to the relay' | Out-Null
 
     Register-ScheduledTask -TaskName 'VSCode-Tunnel-Restart' -Force `
         -Action (New-ScheduledTaskAction -Execute $hostExe -Argument "$taskArgs -Restart") `
-        -Trigger (New-ScheduledTaskTrigger -Daily -At '4:00 AM') -Settings $settings -Principal $principal `
+        -Trigger (New-ScheduledTaskTrigger -Daily -At '4:00 AM') `
+        -Settings (New-TaskSettings 'VSCode-Tunnel-Restart' (New-TimeSpan -Minutes 10)) -Principal $principal `
         -Description 'Daily unconditional restart of the VS Code tunnel' | Out-Null
 
     Write-Host "Registered scheduled tasks $($allTasks -join ', ')"
+    if ($disabled) {
+        Write-Host "Kept disabled, as they were: $($disabled -join ', '). Turn them back on with Enable-ScheduledTask."
+    }
     return
 }
 
@@ -160,6 +179,14 @@ if (Test-Path $runningMarker) {
 
 if (-not (Test-Path $tunnelExe)) {
     Write-Log "ERROR: $tunnelExe not found."
+    return
+}
+
+# New tunnels are started through the VSCode-Tunnel task. While someone has disabled it, the tunnel is
+# run by hand: don't kill whatever is running for a restart the disabled task can't carry out.
+$hostTask = Get-ScheduledTask -TaskName $tunnelTask -ErrorAction SilentlyContinue
+if ($hostTask -and -not $hostTask.Settings.Enabled) {
+    Write-Log "The $tunnelTask task is disabled; leaving the tunnel alone. Enable it (Enable-ScheduledTask $tunnelTask) or run a tunnel by hand: code tunnel"
     return
 }
 
